@@ -1,0 +1,15 @@
+# Xcode
+vision/build/
+vision/out/
+*.xcworkspace/
+*.xcodeproj/
+DerivedData/
+
+# Python
+__pycache__/
+*.pyc
+build/
+
+# 本地临时
+*.png
+!vision/_detect_cpp.png
