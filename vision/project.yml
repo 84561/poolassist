@@ -1,0 +1,117 @@
+# vision/project.yml —— XcodeGen 工程定义（没有 Mac 也能在 CI 上出 IPA）
+#
+#   brew install xcodegen
+#   cd vision && xcodegen generate
+#   open PoolAssist.xcodeproj      # 真机运行
+#
+# 零第三方依赖：找球是纯 C++（PoolDetect.cpp），不用 OpenCV，不用 CocoaPods。
+name: PoolAssist
+options:
+  bundleIdPrefix: com.demo
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CLANG_CXX_LANGUAGE_STANDARD: "c++17"
+    CLANG_ENABLE_MODULES: YES
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_BITCODE: NO
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    SWIFT_OBJC_BRIDGING_HEADER: PoolAssist-Bridging-Header.h
+
+fileGroups:
+  - ../shared
+
+targets:
+  PoolAssist:
+    type: application
+    platform: iOS
+    sources:
+      - PiPOverlay.swift
+      - Shared.swift
+      - AimBridge.h
+      - AimBridge.mm
+      - PoolDetect.hpp
+      - PoolDetect.cpp
+      - PoolAssist-Bridging-Header.h
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.demo.poolassist
+        PRODUCT_NAME: PoolAssist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: PoolAssist-Bridging-Header.h
+    scheme:
+      gatherCoverageData: false
+    info:
+      path: App-Info.plist
+      properties:
+        CFBundleDisplayName: PoolAssist
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: PoolAssist.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.demo.poolassist
+    dependencies:
+      # 关键：App 必须内嵌广播扩展，否则控制中心里选不到「PoolAssist 广播」
+      - target: PoolAssistBroadcast
+        embed: true
+      - sdk: AVKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreVideo.framework
+      - sdk: CoreMedia.framework
+      - sdk: ReplayKit.framework
+
+  PoolAssistBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - BroadcastUpload.swift
+      - Shared.swift
+      - AimBridge.h
+      - AimBridge.mm
+      - PoolDetect.hpp
+      - PoolDetect.cpp
+      - PoolAssist-Bridging-Header.h
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.demo.poolassist.broadcast
+        PRODUCT_NAME: PoolAssistBroadcast
+        SWIFT_OBJC_BRIDGING_HEADER: PoolAssist-Bridging-Header.h
+    info:
+      path: Broadcast-Info.plist
+      properties:
+        CFBundleDisplayName: PoolAssist 广播
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundlePackageType: XPC!
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    entitlements:
+      path: PoolAssistBroadcast.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.demo.poolassist
+    dependencies:
+      - sdk: ReplayKit.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
