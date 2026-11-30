@@ -1,0 +1,74 @@
+name: build-ipa
+
+# 零 Mac 出 IPA：GitHub Actions 的 macOS runner 编译无签名包。
+# 产物下载后，用 Sideloadly 填自己的 Apple ID 签名装到 iPhone。
+#
+# 触发方式：仓库页 → Actions 标签 → 左侧 build-ipa → 右侧 Run workflow
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 环境信息
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: 安装 XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: 生成 Xcode 工程
+        working-directory: vision
+        run: |
+          xcodegen generate
+          ls -la
+          xcodebuild -list -project PoolAssist.xcodeproj
+
+      - name: 编译（不签名）
+        working-directory: vision
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project PoolAssist.xcodeproj \
+            -scheme PoolAssist \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -80
+
+      - name: 打包 IPA
+        working-directory: vision
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "PoolAssist.app" | head -1)
+          echo "app = $APP"
+          if [ -z "$APP" ]; then
+            echo "::error::找不到 PoolAssist.app"
+            find build -name "*.app" -maxdepth 6
+            exit 1
+          fi
+          echo "--- 扩展是否内嵌 ---"
+          ls -la "$APP/PlugIns" || echo "::warning::没找到 PlugIns，广播扩展可能未内嵌"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -qry PoolAssist-unsigned.ipa Payload
+          shasum -a 256 PoolAssist-unsigned.ipa
+          du -h PoolAssist-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PoolAssist-unsigned-ipa
+          path: vision/out/PoolAssist-unsigned.ipa
+          retention-days: 14
