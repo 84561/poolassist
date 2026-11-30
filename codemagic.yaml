@@ -1,0 +1,69 @@
+# codemagic.yaml —— 上传 zip 直接出无签名 IPA
+#
+# 用法：
+#   1. Codemagic → Add application → 选 "Other" → 上传本项目 zip
+#   2. 工作流选 ios-unsigned → Start new build
+#   3. 构建完在 Artifacts 里下 PoolAssist-unsigned.ipa
+#   4. 用 Sideloadly / 爱思助手填 Apple ID 签名装到 iPhone
+#
+# 说明：App target 已经把广播扩展内嵌（project.yml 里 embed: true），
+#      所以只需要编 PoolAssist 这一个 scheme，扩展会跟着一起编进去。
+workflows:
+  ios-unsigned:
+    name: PoolAssist unsigned IPA
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: 环境信息
+        script: |
+          xcodebuild -version
+          sw_vers
+
+      - name: 安装 XcodeGen
+        script: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: 生成 Xcode 工程
+        script: |
+          cd vision
+          xcodegen generate
+          xcodebuild -list -project PoolAssist.xcodeproj
+
+      - name: 编译（不签名）
+        script: |
+          cd vision
+          xcodebuild \
+            -project PoolAssist.xcodeproj \
+            -scheme PoolAssist \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: 打包 IPA
+        script: |
+          set -e
+          cd vision
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "PoolAssist.app" | head -1)
+          echo "app = $APP"
+          if [ -z "$APP" ]; then
+            echo "找不到 PoolAssist.app"
+            find build -name "*.app" -maxdepth 6
+            exit 1
+          fi
+          echo "--- 广播扩展是否内嵌 ---"
+          ls -la "$APP/PlugIns" || echo "警告：没找到 PlugIns"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -qry PoolAssist-unsigned.ipa Payload
+          shasum -a 256 PoolAssist-unsigned.ipa
+          du -h PoolAssist-unsigned.ipa
+    artifacts:
+      - vision/out/PoolAssist-unsigned.ipa
